@@ -1,0 +1,43 @@
+name: NDK Build (.so)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Android NDK
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+          link-to-sdk: false
+
+      - name: Build native library (${{ matrix.abi }})
+        run: |
+          NDK_PATH="${{ steps.setup-ndk.outputs.ndk-path }}"
+          cmake -S cpp -B build/${{ matrix.abi }} \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_PATH/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-21 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/${{ matrix.abi }} -j$(nproc)
+
+      - name: Collect .so files
+        run: |
+          mkdir -p out/${{ matrix.abi }}
+          find build/${{ matrix.abi }} -name "*.so" -exec cp {} out/${{ matrix.abi }}/ \;
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-libs-${{ matrix.abi }}
+          path: out/${{ matrix.abi }}/*.so
